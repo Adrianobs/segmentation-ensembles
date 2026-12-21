@@ -1,0 +1,101 @@
+# ==============================================================================
+# Configuracao Central - Framework Unificado de Segmentacao
+# Se --dataset, --ops ou --models nao forem passados na CLI, estes valores serao usados.
+# ==============================================================================
+
+seed: 42
+dataset: "leucoplasia"
+resolution: "512x512"
+
+# Operacoes padrao executadas quando --ops nao e informado na CLI
+ops:
+  - "train"
+  - "inference"
+  - "ensembles"
+  - "evaluate"
+  - "contribution"
+  - "report"
+
+paths:
+  datasets_root: "datasets"
+  weights_root: "pesos_salvos"
+  semantic_outputs_root: "semantic_outputs"
+  instance_outputs_root: "instance_outputs"
+  ensembles_root: "ensembles"
+  analysis_root: "analises_resultados"
+
+training:
+  epochs: 1
+  batch_size: 4
+  lr: 0.0003
+  early_stopping_patience: 10
+  amp: true
+  num_workers: 2
+  image_size: 512
+  in_channels: [3]          # suporta 2, 3 e 5 canais
+  threshold_mode: "fixed"   # "fixed" ou "otsu"
+  fixed_threshold: 0.5
+
+semantic:
+  # Modelos ativos (Decoder__Encoder). Descomente qualquer um abaixo para incluir no treino:
+  models:
+    - "Unet__tu-ecaresnet26t"
+    - "Unet__tu-efficientnet_b0"
+    - "Unet__tu-mobileone_s0"
+    - "FPN__tu-ecaresnet26t"
+    - "Unet__UNI"
+    - "FPN__UNI"
+    - "FPN__CONCH"
+    - "Unet__H0-mini"
+    - "Unet__GigaPath"
+    - "Unet__tu-maxvit_tiny_tf_512"
+    - "Unet__torchvision_swin_t"
+    - "Unet__tu-resnest50d"
+    - "Unet__se_resnet50"
+    - "DeepLabV3Plus__resnet50"
+  smp_encoders:
+    - "resnet50"
+    - "resnest50d"
+    - "mobilenet_v2"
+    - "tu-ecaresnet26t"
+    - "tu-efficientnet_b0"
+    - "tu-mobileone_s0"
+    - "tu-maxvit_tiny_tf_512"
+    - "tu-resnest50d"
+    - "se_resnet50"
+    - "torchvision_swin_t"
+  foundation_models:
+    - "UNI"
+    - "CONCH"
+    - "H0-mini"
+    - "GigaPath"
+  decoders:
+    - "Unet"
+    - "FPN"
+    - "DeepLabV3Plus"
+
+ensembles:
+  methods:
+    - "uniform"
+    - "adaptive_image"
+    - "adaptive_region"
+    - "adaptive_pixel"
+  groups:
+    - ["Unet__tu-ecaresnet26t", "Unet__tu-efficientnet_b0", "Unet__tu-mobileone_s0", "FPN__tu-ecaresnet26t"]
+    - ["Unet__tu-ecaresnet26t", "Unet__tu-mobileone_s0", "Unet__UNI", "FPN__CONCH"]
+    - ["Unet__tu-ecaresnet26t", "Unet__tu-mobileone_s0", "Unet__tu-efficientnet_b0", "FPN__UNI"]
+    - ["Unet__tu-maxvit_tiny_tf_512", "Unet__torchvision_swin_t", "Unet__tu-resnest50d", "Unet__se_resnet50"]
+
+instance:
+  epochs: 1
+  batch_size: 2
+  lr: 0.0003
+  score_threshold: 0.5
+  num_classes: 2 # fundo + nucleo
+  backbones:
+    - "mobilenetv3_large_100"
+    - "efficientnet_b0"
+    - "resnet18"
+    - "efficientformerv2_s0"
+    - "swiftformer_xs"
+    - "resnet50"

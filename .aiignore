@@ -1,0 +1,48 @@
+# ==========================================
+# 1. Dados Brutos e Pesos (NUNCA versionar/indexar)
+# ==========================================
+/datasets/
+/pesos_salvos/
+/pretrained_weights/
+*.pth
+*.pt
+*.onnx
+*.joblib
+*.npy
+*.npz
+
+# ==========================================
+# 2. Saídas Massivas de Experimentos (centenas de milhares de arquivos)
+# ==========================================
+/semantic_outputs/
+/ensembles/
+/analises_resultados/
+/Ensemble_Semantic_Seg/
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+*.bmp
+*.zip
+*.html
+*.csv
+*.txt
+
+# Exceções: permitir apenas arquivos de configuração/documentação essenciais
+!requirements*.txt
+!foundation_dependencies.txt
+!README.md
+
+# ==========================================
+# 3. Ambientes, Notebooks Temporários e Build Java/Gradle
+# ==========================================
+/.ipynb_checkpoints/
+**/.ipynb_checkpoints/
+/.venv/
+**/.venv/
+__pycache__/
+*.py[cod]
+.gradle/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar

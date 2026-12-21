@@ -1,0 +1,25 @@
+# Dependencias locais reprodutiveis (Windows / Linux) - equivalentes a imagem Docker
+# Nota: torch e torchvision (com CUDA 12.8 embutido) sao instalados pelo setup_local.ps1
+# antes deste arquivo para garantir o indice oficial https://download.pytorch.org/whl/cu128.
+
+numpy==1.26.4
+pandas>=2.2.3
+scipy>=1.14.1
+scikit-image>=0.25.0
+scikit-learn>=1.6.0
+pillow>=11.0.0
+opencv-python-headless==4.11.0.86
+albumentations==2.0.8
+matplotlib>=3.10.0
+seaborn>=0.13.2
+tqdm>=4.67.1
+PyYAML>=6.0.2
+einops>=0.8.1
+safetensors>=0.5.0
+huggingface_hub>=0.30.0
+timm==1.0.27
+segmentation-models-pytorch==0.5.0
+lightning>=2.5.0
+rich>=13.0.0
+torch-uncertainty==0.13.0
+pytest>=8.3.0
