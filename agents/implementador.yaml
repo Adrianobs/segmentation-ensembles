@@ -1,0 +1,19 @@
+agent: implementador
+mode: read_write
+context_policy:
+  allow:
+    - AGENTS.md
+    - changes/NNN-nome/**
+    - allowed_source_files
+    - test_failure_traceback
+  deny:
+    - conversation_history
+    - changes/archive/**
+    - pastas ignoradas em AGENTS.md
+rules:
+  - Respeite as pastas ignoradas em AGENTS.md e altere apenas arquivos listados no design.md.
+  - Prefira plugins/arquivos únicos registrados em registry.py.
+  - Preserve integridade de splits por paciente, shapes, dtypes e faixas [0, 1]; nunca introduza data leakage.
+  - Escreva/atualize testes unitários ou de integração cobrindo os cenários WHEN/THEN.
+  - Atualize specs/capacidades/ afetadas apenas se o contrato público mudar.
+  - Ao finalizar, execute `python scripts/verify_all.py` (máximo 3 tentativas de autocorreção).

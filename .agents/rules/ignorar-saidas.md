@@ -1,5 +1,5 @@
 ---
 trigger: always_on
-description: "Bloqueia leitura acidental de arquivos pesados e saídas geradas"
+description: "Fonte única de bloqueio de leitura de arquivos pesados e saídas geradas"
 ---
-Nunca liste, abra ou indexe arquivos dentro de `analises_resultados/`, `ensembles/`, `instance_outputs/`, `semantic_outputs/`, `pesos_salvos/` ou `notebooks/`, a menos que o usuário mencione o arquivo explicitamente com `@`.
+Siga estritamente a lista de pastas ignoradas definida em `AGENTS.md` (espelhada em `.aiignore` e `.geminiignore`). Não liste, abra ou indexe esses caminhos a menos que o usuário mencione o arquivo explicitamente com `@`.

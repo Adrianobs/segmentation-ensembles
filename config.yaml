@@ -94,8 +94,8 @@ instance:
   num_classes: 2 # fundo + nucleo
   backbones:
     - "mobilenetv3_large_100"
-    - "efficientnet_b0"
-    - "resnet18"
-    - "efficientformerv2_s0"
-    - "swiftformer_xs"
-    - "resnet50"
+    #- "efficientnet_b0"
+    #- "resnet18"
+    #- "efficientformerv2_s0"
+    #- "swiftformer_xs"
+    #- "resnet50"

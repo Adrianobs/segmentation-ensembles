@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ensemble_result.schema.json",
+  "title": "Ensemble Fusion Result",
+  "type": "object",
+  "required": ["task", "method", "image_id", "source_models", "output"],
+  "properties": {
+    "task": { "type": "string", "enum": ["semantic", "instance"] },
+    "method": { "type": "string", "minLength": 1 },
+    "image_id": { "type": "string", "minLength": 1 },
+    "source_models": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "output": {
+      "type": "object",
+      "description": "Task-specific fused output (paths, summary metrics, or instance prediction object)."
+    },
+    "uncertainty_summary": { "type": "object" },
+    "metadata": {
+      "type": "object",
+      "description": "Provenance metadata (timestamp, config hash, parameters, weights)."
+    }
+  }
+}

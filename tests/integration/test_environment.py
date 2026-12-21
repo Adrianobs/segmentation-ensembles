@@ -4,8 +4,8 @@ import torch
 import segmentation_models_pytorch as smp
 import timm
 
-from pipelines_segmentacao.src.semantic.models import build_semantic_model
-from pipelines_segmentacao.src.instance.models import build_mask_rcnn
+from src.semantic.models import build_semantic_model
+from src.instance.models import build_mask_rcnn
 
 def test_cuda_available():
     assert torch.cuda.is_available() is True

@@ -1,8 +1,8 @@
 ---
 trigger: model_decision
-description: "Aplicar ao editar scripts, testes ou configurações dentro de pipelines_segmentacao/"
+description: "Aplicar ao editar scripts, testes ou configurações em src/ ou tests/"
 ---
 # Regras de Pipelines Python
-- Arquitetura modular em `pipelines_segmentacao/src/`: `config.py` e `main.py` na raiz de `src/`, `semantic/` (modelos, pipelines e ensembles), `instance/` (Mask R-CNN), `shared/` (datasets, IO, métricas e visualização) e `reporting/` (relatórios HTML).
-- Consulte `pipelines_segmentacao/specs/` apenas sob demanda: `01` para config, `02` para semântico/ensembles, `03` para Mask R-CNN, `04` para avaliação e `05` para testes.
-- Rode testes unitários com `pytest pipelines_segmentacao/src/tests/`.
+- Arquitetura em `src/`: `config.py` e `main.py` na raiz; `semantic/` (modelos, pipelines e ensembles), `instance/` (Mask R-CNN e ensembles), `shared/` (datasets, I/O, métricas e avaliação) e `reporting/` (relatórios HTML).
+- Consulte `specs/capacidades/<dominio>/SPEC.md` sob demanda (`core_config`, `shared_data_metrics`, `semantic_pipeline`, `instance_pipeline`, `reporting`).
+- Respeite as fronteiras validadas por `python scripts/check_architecture.py` e execute `python scripts/verify_all.py`.

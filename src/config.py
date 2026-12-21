@@ -21,7 +21,7 @@ class PipelineConfig:
     semantic: dict[str, Any] = field(default_factory=dict)
     ensembles: dict[str, Any] = field(default_factory=dict)
     instance: dict[str, Any] = field(default_factory=dict)
-    base_dir: Path = field(default_factory=lambda: Path("pipelines_segmentacao"))
+    base_dir: Path = field(default_factory=lambda: Path(__file__).resolve().parent.parent)
 
     DEFAULT_PATHS = {
         "datasets_root": "datasets",
@@ -77,17 +77,18 @@ class PipelineConfig:
 def load_config(config_path: str | Path | None = None) -> PipelineConfig:
     """Load YAML configuration into PipelineConfig."""
     if config_path is None:
+        repo_root = Path(__file__).resolve().parent.parent
         for candidate in (
-            Path("pipelines_segmentacao/config.yaml"),
+            repo_root / "config.yaml",
+            repo_root / "configs" / "default.yaml",
             Path("config.yaml"),
-            Path("pipelines_segmentacao/configs/default.yaml"),
             Path("configs/default.yaml"),
         ):
             if candidate.exists():
                 config_path = candidate
                 break
         else:
-            config_path = Path("pipelines_segmentacao/config.yaml")
+            config_path = repo_root / "config.yaml"
 
     with open(config_path, "r", encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}

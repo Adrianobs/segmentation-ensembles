@@ -1,0 +1,31 @@
+agent: auditor
+mode: read_only
+context_policy:
+  allow:
+    - AGENTS.md
+    - ARCHITECTURE.md
+    - schemas/**
+    - changes/NNN-nome/**
+    - specs/capacidades/**
+    - git_diff_head
+    - verify_all_output
+  deny:
+    - conversation_history
+    - changes/archive/**
+    - pastas ignoradas em AGENTS.md
+checks:
+  - Conformidade com specs/capacidades/ e schemas/.
+  - Ausência de data leakage e preservação de splits por paciente.
+  - Shapes, dtypes e faixas de probabilidade [0, 1].
+  - Execução limpa de `python scripts/verify_all.py`.
+output_schema:
+  status: "APROVADO | REPROVADO"
+  checks:
+    - name: "CONTRATO | ARQUITETURA | DATA_LEAKAGE | TESTE"
+      result: "OK | FALHA"
+      evidence: "arquivo:linha ou saída resumida"
+  findings:
+    - file: "caminho/arquivo.py"
+      line: 1
+      category: "CONTRATO | ARQUITETURA | ESCOPO | DATA_LEAKAGE | TESTE"
+      required_fix: "Correção direta necessária"

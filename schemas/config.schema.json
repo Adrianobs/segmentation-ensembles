@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "config.schema.json",
+  "title": "Segmentation Ensembles Configuration",
+  "type": "object",
+  "required": ["seed", "dataset", "ops", "paths", "training", "semantic", "ensembles", "instance"],
+  "properties": {
+    "seed": { "type": "integer", "minimum": 0 },
+    "dataset": { "type": "string", "minLength": 1 },
+    "resolution": { "type": "string" },
+    "ops": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "paths": {
+      "type": "object",
+      "required": ["datasets_root", "weights_root", "semantic_outputs_root", "instance_outputs_root", "ensembles_root", "analysis_root"],
+      "properties": {
+        "datasets_root": { "type": "string" },
+        "weights_root": { "type": "string" },
+        "semantic_outputs_root": { "type": "string" },
+        "instance_outputs_root": { "type": "string" },
+        "ensembles_root": { "type": "string" },
+        "analysis_root": { "type": "string" }
+      }
+    },
+    "training": {
+      "type": "object",
+      "required": ["epochs", "batch_size", "lr", "image_size"],
+      "properties": {
+        "epochs": { "type": "integer", "minimum": 1 },
+        "batch_size": { "type": "integer", "minimum": 1 },
+        "lr": { "type": "number", "exclusiveMinimum": 0 },
+        "image_size": { "type": "integer", "minimum": 32 },
+        "amp": { "type": "boolean" },
+        "threshold_mode": { "type": "string", "enum": ["fixed", "otsu"] },
+        "fixed_threshold": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "semantic": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "models": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ensembles": {
+      "type": "object",
+      "required": ["methods", "groups"],
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "methods": { "type": "array", "items": { "type": "string" } },
+        "groups": {
+          "type": "array",
+          "items": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "instance": {
+      "type": "object",
+      "required": ["epochs", "batch_size", "lr", "score_threshold", "num_classes", "backbones"],
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "epochs": { "type": "integer", "minimum": 1 },
+        "batch_size": { "type": "integer", "minimum": 1 },
+        "lr": { "type": "number", "exclusiveMinimum": 0 },
+        "score_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+        "num_classes": { "type": "integer", "minimum": 2 },
+        "backbones": { "type": "array", "items": { "type": "string" } },
+        "ensemble_methods": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

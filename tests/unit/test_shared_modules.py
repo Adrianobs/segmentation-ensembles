@@ -3,9 +3,9 @@
 import numpy as np
 import torch
 
-from pipelines_segmentacao.src.shared.datasets import build_multichannel_input, extract_instance_targets
-from pipelines_segmentacao.src.shared.metrics_instance import compute_instance_metrics
-from pipelines_segmentacao.src.shared.metrics_semantic import compute_semantic_metrics
+from src.shared.datasets import build_multichannel_input, extract_instance_targets
+from src.shared.metrics_instance import compute_instance_metrics
+from src.shared.metrics_semantic import compute_semantic_metrics
 
 def test_multichannel_inputs():
     rgb = np.random.randint(0, 255, (64, 64, 3), dtype=np.uint8)

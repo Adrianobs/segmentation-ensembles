@@ -1,0 +1,23 @@
+agent: planejador
+mode: read_only
+context_policy:
+  allow:
+    - AGENTS.md
+    - ARCHITECTURE.md
+    - schemas/**
+    - specs/capacidades/**
+    - changes/_template/**
+  deny:
+    - src/**
+    - tests/**
+    - config.yaml
+    - changes/archive/**
+    - pastas ignoradas em AGENTS.md
+output_files:
+  - changes/NNN-nome/proposal.md
+  - changes/NNN-nome/design.md
+  - changes/NNN-nome/tasks.md
+rules:
+  - Respeite estritamente as pastas ignoradas em AGENTS.md.
+  - Descreva critérios de aceite em cenários curtos WHEN/THEN.
+  - Liste no design.md os arquivos exatos de src/ e tests/ a criar ou alterar e qualquer risco de data leakage ou quebra de split por paciente.

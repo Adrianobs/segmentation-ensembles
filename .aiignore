@@ -15,9 +15,12 @@
 # 2. Saídas Massivas de Experimentos (centenas de milhares de arquivos)
 # ==========================================
 /semantic_outputs/
+/instance_outputs/
 /ensembles/
 /analises_resultados/
 /Ensemble_Semantic_Seg/
+/notebooks/
+*.ipynb
 *.png
 *.jpg
 *.jpeg

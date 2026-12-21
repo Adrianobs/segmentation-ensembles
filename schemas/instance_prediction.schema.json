@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "instance_prediction.schema.json",
+  "title": "Standard Instance Prediction",
+  "type": "object",
+  "required": ["image_id", "model_id", "boxes", "labels", "scores", "masks"],
+  "properties": {
+    "image_id": { "type": "string", "minLength": 1 },
+    "model_id": { "type": "string", "minLength": 1 },
+    "boxes": {
+      "type": "array",
+      "description": "List of bounding boxes in [x1, y1, x2, y2] pixel coordinates.",
+      "items": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4,
+        "items": { "type": "number" }
+      }
+    },
+    "labels": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0 }
+    },
+    "scores": {
+      "type": "array",
+      "items": { "type": "number", "minimum": 0, "maximum": 1 }
+    },
+    "masks": {
+      "type": "array",
+      "description": "Per-instance mask references (file path or RLE dict) aligned with boxes/labels/scores.",
+      "items": {
+        "oneOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "required": ["size", "counts"],
+            "properties": {
+              "size": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": { "type": "integer", "minimum": 1 }
+              },
+              "counts": { "type": ["string", "array"] }
+            }
+          }
+        ]
+      }
+    },
+    "metadata": { "type": "object" }
+  }
+}

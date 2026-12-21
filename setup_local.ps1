@@ -98,4 +98,4 @@ print(f"SMP: {smp.__version__} | timm: {timm.__version__}")
 Write-Host ""
 Write-Host "Ambiente configurado com sucesso!" -ForegroundColor Cyan
 Write-Host "Para rodar localmente ( a partir da raiz do repositorio ):" -ForegroundColor Cyan
-Write-Host "  .\pipelines_segmentacao\run_local.ps1 -m pipelines_segmentacao.src.main --task semantic" -ForegroundColor White
+Write-Host "  .\run_local.ps1 -m src.main --task semantic" -ForegroundColor White
