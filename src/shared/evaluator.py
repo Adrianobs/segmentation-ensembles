@@ -57,8 +57,9 @@ def evaluate_instance_predictions(
     gt_dir: str | Path,
     pred_dirs: dict[str, str | Path],
     out_dir: str | Path,
+    prefix: str = "instances",
 ) -> tuple[Path, Path]:
-    """Evaluate instance integer masks and persist metrics_instances_test.csv & per_image."""
+    """Evaluate instance integer masks and persist metrics_{prefix}_test.csv & per_image."""
     ensure_dir(out_dir)
     gt_files = list_images(gt_dir)
     per_image_rows: list[dict[str, object]] = []
@@ -87,6 +88,6 @@ def evaluate_instance_predictions(
 
     df_per_img = pd.DataFrame(per_image_rows)
     df_summary = pd.DataFrame(summary_rows)
-    p_per = atomic_write_csv(df_per_img, Path(out_dir) / "metrics_instances_test_per_image.csv")
-    p_sum = atomic_write_csv(df_summary, Path(out_dir) / "metrics_instances_test.csv")
+    p_per = atomic_write_csv(df_per_img, Path(out_dir) / f"metrics_{prefix}_test_per_image.csv")
+    p_sum = atomic_write_csv(df_summary, Path(out_dir) / f"metrics_{prefix}_test.csv")
     return p_sum, p_per

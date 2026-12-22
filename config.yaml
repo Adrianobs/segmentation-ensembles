@@ -97,8 +97,8 @@ instance:
     - "efficientnet_b0"
     - "resnet18"
     - "efficientformerv2_s0"
-    - "swiftformer_xs"
-    - "resnet50"
+    #- "swiftformer_xs"
+    #- "resnet50"
   ensembles:
     iou_threshold: 0.5
     matching_algorithm: "hungarian" # "greedy" ou "hungarian"
@@ -118,5 +118,5 @@ instance:
         enabled: true
         score_threshold: 0.5
       instance_hard_example_reweight:
-        enabled: false
+        enabled: true
         reweight_alpha: 2.0
