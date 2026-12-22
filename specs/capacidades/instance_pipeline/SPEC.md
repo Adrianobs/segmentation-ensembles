@@ -31,5 +31,5 @@
 - **WHEN** a estratégia `noop` recebe uma lista de `InstancePrediction` **THEN** retorna a predição do primeiro modelo preservando `boxes`, `labels`, `scores` e `masks`.
 - **WHEN** uma predição tem `score` fora de `[0, 1]` ou box sem 4 coordenadas **THEN** viola `schemas/instance_prediction.schema.json`.
 - **WHEN** um módulo em `src/instance/` importa `src/semantic/` (absoluto ou relativo) **THEN** `scripts/check_architecture.py` falha.
-- **WHEN** `run_instance_ensembles` é executado com ≥ 2 modelos e métodos habilitados em `config.yaml` **THEN** salva máscaras `int32` (`.npy`) e `uint16` (`.png`) em `instance_outputs/<dataset>/<resolution>/ensembles/<method>/instance_masks/`.
-- **WHEN** `run_instance_contribution` ou `run_instance_uncertainty` são executados com ≥ 2 modelos **THEN** gravam `instance_contribution.csv` e `instance_uncertainty.csv` em `analysis_dir`.
+- **WHEN** `run_instance_ensembles` é executado com ≥ 2 modelos e métodos habilitados em `config.yaml` **THEN** salva máscaras `int32` (`.npy`) e `uint16` (`.png`) em `instance_outputs/<dataset>/<resolution>/ensembles/<method>/<split>/instance_masks/`, ajustando (`fit()`) estratégias treináveis exclusivamente no split `val`.
+- **WHEN** `run_instance_contribution` ou `run_instance_uncertainty` são executados com ≥ 2 modelos **THEN** usam exclusivamente o split `test` e gravam `instance_contribution.csv` e `instance_uncertainty.csv` em `analysis_dir`.

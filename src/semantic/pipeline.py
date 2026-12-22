@@ -168,8 +168,9 @@ def infer_semantic_model(
     decoder: str,
     in_channels: int = 3,
     dry_run: bool = False,
-) -> Path:
-    """Run inference on test split and save probability maps (.npy) and binary masks (.png)."""
+    splits: list[str] | None = None,
+) -> dict[str, Path]:
+    """Run inference on configured splits and save probability maps (.npy) and binary masks (.png) per split."""
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     run_name = f"{decoder}__{encoder}__{in_channels}ch"
     ckpt_path = cfg.weights_dir / cfg.dataset / cfg.resolution / "semantic" / f"{run_name}.pth"
@@ -186,77 +187,100 @@ def infer_semantic_model(
     model.eval()
 
     img_size = 64 if dry_run else int(cfg.training.get("image_size", 512))
-    te_img, te_msk = resolve_split_dirs(cfg.dataset_dir, "test")
-    test_ds = UnifiedSegmentationDataset(
-        te_img,
-        te_msk,
-        in_channels=in_channels,
-        augment=False,
-        target_size=(img_size, img_size),
-    )
-    loader = DataLoader(test_ds, batch_size=1, shuffle=False, num_workers=0)
-
-    prob_dir = ensure_dir(cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / run_name / "probs")
-    mask_dir = ensure_dir(cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / run_name / "masks")
-
+    target_splits = list(splits) if splits is not None else cfg.get_inference_splits("semantic")
     thresh_mode = str(cfg.training.get("threshold_mode", "fixed"))
     fixed_thresh = float(cfg.training.get("fixed_threshold", 0.5))
 
-    print(f"[SEMANTIC INFER] {run_name} | test={len(test_ds)} imagens", flush=True)
+    mask_dirs: dict[str, Path] = {}
     with torch.no_grad():
-        for x, _, names in tqdm(loader, desc=f"Infer {run_name}", unit="img"):
-            x = x.to(device)
-            prob = torch.sigmoid(model(x)).squeeze(0).squeeze(0).cpu().numpy()
-            name = names[0]
-            stem = Path(name).stem
-            gt_path = te_msk / name
-            if gt_path.exists():
-                orig_h, orig_w = read_binary_mask(gt_path).shape[:2]
-                if prob.shape != (orig_h, orig_w):
-                    prob = cv2.resize(prob, (orig_w, orig_h), interpolation=cv2.INTER_LINEAR)
-            np.save(prob_dir / f"{stem}.npy", prob.astype(np.float32))
-            bw = binarize_probability(prob, mode=thresh_mode, fixed_thresh=fixed_thresh)
-            cv2.imwrite(str(mask_dir / f"{stem}.png"), (bw * 255).astype(np.uint8))
+        for split in target_splits:
+            sp_img, sp_msk = resolve_split_dirs(cfg.dataset_dir, split)
+            if not sp_img.exists():
+                continue
+            ds = UnifiedSegmentationDataset(
+                sp_img,
+                sp_msk,
+                in_channels=in_channels,
+                augment=False,
+                target_size=(img_size, img_size),
+            )
+            loader = DataLoader(ds, batch_size=1, shuffle=False, num_workers=0)
+
+            prob_dir = ensure_dir(cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / run_name / split / "probs")
+            mask_dir = ensure_dir(cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / run_name / split / "masks")
+
+            print(f"[SEMANTIC INFER] {run_name} | split={split} | {len(ds)} imagens", flush=True)
+            for x, _, names in tqdm(loader, desc=f"Infer {run_name} [{split}]", unit="img"):
+                x = x.to(device)
+                prob = torch.sigmoid(model(x)).squeeze(0).squeeze(0).cpu().numpy()
+                name = names[0]
+                stem = Path(name).stem
+                gt_path = sp_msk / name
+                if gt_path.exists():
+                    orig_h, orig_w = read_binary_mask(gt_path).shape[:2]
+                    if prob.shape != (orig_h, orig_w):
+                        prob = cv2.resize(prob, (orig_w, orig_h), interpolation=cv2.INTER_LINEAR)
+                np.save(prob_dir / f"{stem}.npy", prob.astype(np.float32))
+                bw = binarize_probability(prob, mode=thresh_mode, fixed_thresh=fixed_thresh)
+                cv2.imwrite(str(mask_dir / f"{stem}.png"), (bw * 255).astype(np.uint8))
+
+            mask_dirs[split] = mask_dir
 
     cleanup_gpu()
-    return mask_dir
+    return mask_dirs
 
-def run_ensembles(cfg: PipelineConfig, run_names: list[str]) -> dict[str, Path]:
-    """Fuse saved probability maps into ensembles (masks + probs) without evaluating."""
+def run_ensembles(
+    cfg: PipelineConfig,
+    run_names: list[str],
+    splits: list[str] | None = None,
+) -> dict[str, dict[str, Path]]:
+    """Fuse saved probability maps into ensembles (masks + probs) per configured split."""
     methods = cfg.ensembles.get("methods", ["uniform"])
     thresh_mode = str(cfg.training.get("threshold_mode", "fixed"))
     fixed_thresh = float(cfg.training.get("fixed_threshold", 0.5))
+    target_splits = list(splits) if splits is not None else cfg.get_inference_splits("semantic_ensembles")
 
-    base_prob_dirs = [cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / r / "probs" for r in run_names]
-    existing_dirs = [d for d in base_prob_dirs if d.exists()]
-    if len(existing_dirs) < 2:
-        return {}
+    ens_mask_dirs: dict[str, dict[str, Path]] = {}
+    for split in target_splits:
+        base_prob_dirs = [
+            cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / r / split / "probs"
+            for r in run_names
+        ]
+        existing_dirs = [d for d in base_prob_dirs if d.exists()]
+        if len(existing_dirs) < 2:
+            continue
 
-    prob_files = sorted(existing_dirs[0].glob("*.npy"))
-    ens_mask_dirs: dict[str, Path] = {}
+        prob_files = sorted(existing_dirs[0].glob("*.npy"))
+        split_out: dict[str, Path] = {}
+        for method in methods:
+            out_mask_dir = ensure_dir(cfg.ensembles_dir / cfg.dataset / cfg.resolution / method / split / "masks")
+            out_prob_dir = ensure_dir(cfg.ensembles_dir / cfg.dataset / cfg.resolution / method / split / "probs")
 
-    for method in methods:
-        out_mask_dir = ensure_dir(cfg.ensembles_dir / cfg.dataset / cfg.resolution / method / "masks")
-        out_prob_dir = ensure_dir(cfg.ensembles_dir / cfg.dataset / cfg.resolution / method / "probs")
+            for pf in tqdm(prob_files, desc=f"Ensemble [{method}/{split}]", unit="img"):
+                stack = np.stack([np.load(d / pf.name) for d in existing_dirs if (d / pf.name).exists()], axis=0)
+                fused = fuse_probabilities(stack, method=method)
+                np.save(out_prob_dir / pf.name, fused.astype(np.float32))
+                bw = binarize_probability(fused, mode=thresh_mode, fixed_thresh=fixed_thresh)
+                cv2.imwrite(str(out_mask_dir / f"{pf.stem}.png"), (bw * 255).astype(np.uint8))
 
-        for pf in tqdm(prob_files, desc=f"Ensemble [{method}]", unit="img"):
-            stack = np.stack([np.load(d / pf.name) for d in existing_dirs if (d / pf.name).exists()], axis=0)
-            fused = fuse_probabilities(stack, method=method)
-            np.save(out_prob_dir / pf.name, fused.astype(np.float32))
-            bw = binarize_probability(fused, mode=thresh_mode, fixed_thresh=fixed_thresh)
-            cv2.imwrite(str(out_mask_dir / f"{pf.stem}.png"), (bw * 255).astype(np.uint8))
-
-        ens_mask_dirs[method] = out_mask_dir
+            split_out[method] = out_mask_dir
+        if split_out:
+            ens_mask_dirs[split] = split_out
 
     return ens_mask_dirs
 
-def run_contribution(cfg: PipelineConfig, run_names: list[str]) -> list[Path]:
-    """Compute expert contribution & uncertainty CSVs from saved expert probs and ensemble masks."""
+def run_contribution(cfg: PipelineConfig, run_names: list[str], split: str = "test") -> list[Path]:
+    """Compute expert contribution & uncertainty CSVs from saved expert probs and ensemble masks (test split only)."""
+    if split != "test":
+        raise ValueError(f"run_contribution deve ser executado apenas no split 'test', recebido: {split!r}")
     methods = cfg.ensembles.get("methods", ["uniform"])
     thresh_mode = str(cfg.training.get("threshold_mode", "fixed"))
     fixed_thresh = float(cfg.training.get("fixed_threshold", 0.5))
 
-    base_prob_dirs = [cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / r / "probs" for r in run_names]
+    base_prob_dirs = [
+        cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / r / split / "probs"
+        for r in run_names
+    ]
     existing_dirs = [d for d in base_prob_dirs if d.exists()]
     if len(existing_dirs) < 2:
         return []
@@ -265,7 +289,7 @@ def run_contribution(cfg: PipelineConfig, run_names: list[str]) -> list[Path]:
     saved_csvs: list[Path] = []
 
     for method in methods:
-        ens_mask_dir = cfg.ensembles_dir / cfg.dataset / cfg.resolution / method / "masks"
+        ens_mask_dir = cfg.ensembles_dir / cfg.dataset / cfg.resolution / method / split / "masks"
         if not ens_mask_dir.exists():
             continue
         contrib_rows: list[dict[str, object]] = []
@@ -297,8 +321,12 @@ def run_contribution(cfg: PipelineConfig, run_names: list[str]) -> list[Path]:
 
     return saved_csvs
 
-def run_ensembles_and_contribution(cfg: PipelineConfig, run_names: list[str]) -> dict[str, Path]:
-    """Convenience wrapper: run ensembles then contribution."""
-    ens_mask_dirs = run_ensembles(cfg, run_names)
-    run_contribution(cfg, run_names)
+def run_ensembles_and_contribution(
+    cfg: PipelineConfig,
+    run_names: list[str],
+    splits: list[str] | None = None,
+) -> dict[str, dict[str, Path]]:
+    """Convenience wrapper: run ensembles on configured splits then contribution on test."""
+    ens_mask_dirs = run_ensembles(cfg, run_names, splits=splits)
+    run_contribution(cfg, run_names, split="test")
     return ens_mask_dirs

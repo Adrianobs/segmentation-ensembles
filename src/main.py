@@ -107,9 +107,9 @@ def run_pipeline(
             _, gt_dir = resolve_split_dirs(cfg.dataset_dir, "test")
             if gt_dir.exists():
                 pred_dirs = {
-                    rname: cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / rname / "masks"
+                    rname: cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / rname / "test" / "masks"
                     for rname in run_names
-                    if (cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / rname / "masks").exists()
+                    if (cfg.semantic_outputs_dir / cfg.dataset / cfg.resolution / rname / "test" / "masks").exists()
                 }
                 if pred_dirs:
                     print(f"[EVALUATE SEMANTIC] Avaliando {len(pred_dirs)} modelos em {gt_dir}", flush=True)
@@ -117,9 +117,9 @@ def run_pipeline(
                     print(f"[EVALUATE SEMANTIC DONE] Salvo em {p_sum}", flush=True)
 
                 ens_dirs = {
-                    m: cfg.ensembles_dir / cfg.dataset / cfg.resolution / m / "masks"
+                    m: cfg.ensembles_dir / cfg.dataset / cfg.resolution / m / "test" / "masks"
                     for m in cfg.ensembles.get("methods", ["uniform"])
-                    if (cfg.ensembles_dir / cfg.dataset / cfg.resolution / m / "masks").exists()
+                    if (cfg.ensembles_dir / cfg.dataset / cfg.resolution / m / "test" / "masks").exists()
                 }
                 if ens_dirs:
                     print(f"[EVALUATE ENSEMBLES] Avaliando {len(ens_dirs)} ensembles em {gt_dir}", flush=True)
@@ -170,9 +170,9 @@ def run_pipeline(
             _, gt_dir = resolve_split_dirs(cfg.dataset_dir, "test")
             if gt_dir.exists():
                 inst_pred_dirs = {
-                    rname: cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / rname / "instance_masks"
+                    rname: cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / rname / "test" / "instance_masks"
                     for rname in inst_run_names
-                    if (cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / rname / "instance_masks").exists()
+                    if (cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / rname / "test" / "instance_masks").exists()
                 }
                 if inst_pred_dirs:
                     print(f"[EVALUATE INSTANCE] Avaliando {len(inst_pred_dirs)} modelos em {gt_dir}", flush=True)
@@ -185,9 +185,9 @@ def run_pipeline(
                 ens_root = cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / "ensembles"
                 if ens_root.exists():
                     inst_ens_dirs = {
-                        p.name: p / "instance_masks"
+                        p.name: p / "test" / "instance_masks"
                         for p in sorted(ens_root.iterdir())
-                        if p.is_dir() and (p / "instance_masks").exists()
+                        if p.is_dir() and (p / "test" / "instance_masks").exists()
                     }
                     if inst_ens_dirs:
                         print(
@@ -216,7 +216,9 @@ def main() -> None:
 
     cfg = load_config(args.config)
     if args.dataset:
-        cfg.dataset = args.dataset
+        target_datasets = [d.strip() for d in args.dataset.split(",") if d.strip()]
+    else:
+        target_datasets = list(cfg.datasets) if cfg.datasets else [cfg.dataset]
 
     raw_ops = [o.strip() for o in args.ops.split(",") if o.strip()] if args.ops else list(cfg.ops)
     op_aliases = {"infer": "inference", "eval": "evaluate", "continue_training": "continue_train"}
@@ -232,7 +234,9 @@ def main() -> None:
             _create_synthetic_dataset(cfg.dataset_dir)
             run_pipeline(cfg, task=args.task, ops=ops, models_filter=models_filter, dry_run=True)
     else:
-        run_pipeline(cfg, task=args.task, ops=ops, models_filter=models_filter, dry_run=False)
+        for ds_name in target_datasets:
+            cfg.dataset = ds_name
+            run_pipeline(cfg, task=args.task, ops=ops, models_filter=models_filter, dry_run=False)
 
 if __name__ == "__main__":
     main()

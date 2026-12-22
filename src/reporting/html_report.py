@@ -81,6 +81,11 @@ def generate_html_reports(
 
         df_sum = pd.read_csv(sum_path)
         df_per = pd.read_csv(per_path) if per_path.exists() else pd.DataFrame()
+        # Explicitly ignore any non-test rows if a `split` column is present.
+        if not df_sum.empty and "split" in df_sum.columns:
+            df_sum = df_sum[df_sum["split"] == "test"].copy()
+        if not df_per.empty and "split" in df_per.columns:
+            df_per = df_per[df_per["split"] == "test"].copy()
         stat_html = _paired_stat_summary(df_per, metric=stat_metric)
 
         ci_rows = []

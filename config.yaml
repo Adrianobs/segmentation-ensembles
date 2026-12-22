@@ -4,8 +4,18 @@
 # ==============================================================================
 
 seed: 1
-dataset: "leucoplasia"
+dataset: 
+  #- "amelo_ameca_5x"
+  #- "amelo_ameca_10x"
+  - "amelo_ameca_20x"
+  - "amelo_ameca_40x"
 resolution: "512x512"
+
+inference_splits:
+  - "train"
+  - "val"
+  - "test"
+report_split: "test"
 
 # Operacoes padrao executadas quando --ops nao e informado na CLI
 ops:
@@ -25,9 +35,9 @@ paths:
   analysis_root: "analises_resultados"
 
 training:
-  epochs: 1
+  epochs: 30
   batch_size: 4
-  lr: 0.0003
+  lr: 0.0001
   early_stopping_patience: 10
   amp: true
   num_workers: 2
@@ -39,20 +49,20 @@ training:
 semantic:
   # Modelos ativos (Decoder__Encoder). Descomente qualquer um abaixo para incluir no treino:
   models:
-    - "Unet__tu-ecaresnet26t"
-    - "Unet__tu-efficientnet_b0"
+    #- "Unet__tu-ecaresnet26t"
+    #- "Unet__tu-efficientnet_b0"
     - "Unet__tu-mobileone_s0"
-    - "FPN__tu-ecaresnet26t"
-    - "Unet__UNI"
-    - "FPN__UNI"
-    - "FPN__CONCH"
-    - "Unet__H0-mini"
-    - "Unet__GigaPath"
-    - "Unet__tu-maxvit_tiny_tf_512"
-    - "Unet__torchvision_swin_t"
-    - "Unet__tu-resnest50d"
-    - "Unet__se_resnet50"
-    - "DeepLabV3Plus__resnet50"
+    #- "FPN__tu-ecaresnet26t"
+    #- "Unet__UNI"
+    #- "FPN__UNI"
+    #- "FPN__CONCH"
+    #- "Unet__H0-mini"
+    #- "Unet__GigaPath"
+    #- "Unet__tu-maxvit_tiny_tf_512"
+    #- "Unet__torchvision_swin_t"
+    #- "Unet__tu-resnest50d"
+    #- "Unet__se_resnet50"
+    #- "DeepLabV3Plus__resnet50"
   smp_encoders:
     - "resnet50"
     - "resnest50d"

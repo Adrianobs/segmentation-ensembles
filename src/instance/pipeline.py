@@ -112,8 +112,9 @@ def infer_instance_model(
     cfg: PipelineConfig,
     backbone: str,
     dry_run: bool = False,
-) -> Path:
-    """Run Mask R-CNN inference on test split and save integer masks, binary masks, colored masks, and overlays."""
+    splits: list[str] | None = None,
+) -> dict[str, Path]:
+    """Run Mask R-CNN inference on configured splits and save integer masks isolated per split."""
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     run_name = f"maskrcnn__{backbone}"
     ckpt_path = cfg.weights_dir / cfg.dataset / cfg.resolution / "instance" / f"{run_name}.pth"
@@ -128,40 +129,44 @@ def infer_instance_model(
         model.load_state_dict(ckpt["model_state_dict"])
     model.eval()
 
-    te_img, te_msk = resolve_split_dirs(cfg.dataset_dir, "test")
-    test_ds = NucleiDataset(
-        te_img,
-        te_msk,
-    )
+    target_splits = list(splits) if splits is not None else cfg.get_inference_splits("instance")
     score_thresh = float(cfg.instance.get("score_threshold", 0.5))
-
     out_root = cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / run_name
-    inst_dir = ensure_dir(out_root / "instance_masks")
+    inst_dirs: dict[str, Path] = {}
 
-    print(f"[INSTANCE INFER] {run_name} | test={len(test_ds)} imagens", flush=True)
     with torch.no_grad():
-        for img_t, tgt in tqdm(test_ds, desc=f"Infer {run_name}", unit="img"):
-            name = tgt["image_name"]
-            stem = Path(name).stem
-            out = model([img_t.to(device)])[0]
-            h, w = img_t.shape[-2:]
-            inst_mask = np.zeros((h, w), dtype=np.int32)
+        for split in target_splits:
+            sp_img, sp_msk = resolve_split_dirs(cfg.dataset_dir, split)
+            if not sp_img.exists():
+                continue
+            ds = NucleiDataset(sp_img, sp_msk)
+            inst_dir = ensure_dir(out_root / split / "instance_masks")
 
-            scores = out["scores"].cpu().numpy()
-            masks = out["masks"].cpu().numpy()  # (N, 1, H, W)
-            oid = 1
-            for s, m in zip(scores, masks):
-                if s >= score_thresh:
-                    bw = m[0] >= 0.5
-                    if bw.any():
-                        inst_mask[bw] = oid
-                        oid += 1
+            print(f"[INSTANCE INFER] {run_name} | split={split} | {len(ds)} imagens", flush=True)
+            for img_t, tgt in tqdm(ds, desc=f"Infer {run_name} [{split}]", unit="img"):
+                name = tgt["image_name"]
+                stem = Path(name).stem
+                out = model([img_t.to(device)])[0]
+                h, w = img_t.shape[-2:]
+                inst_mask = np.zeros((h, w), dtype=np.int32)
 
-            np.save(inst_dir / f"{stem}.npy", inst_mask)
-            cv2.imwrite(str(inst_dir / f"{stem}.png"), inst_mask.astype(np.uint16))
+                scores = out["scores"].cpu().numpy()
+                masks = out["masks"].cpu().numpy()  # (N, 1, H, W)
+                oid = 1
+                for s, m in zip(scores, masks):
+                    if s >= score_thresh:
+                        bw = m[0] >= 0.5
+                        if bw.any():
+                            inst_mask[bw] = oid
+                            oid += 1
+
+                np.save(inst_dir / f"{stem}.npy", inst_mask)
+                cv2.imwrite(str(inst_dir / f"{stem}.png"), inst_mask.astype(np.uint16))
+
+            inst_dirs[split] = inst_dir
 
     cleanup_gpu()
-    return inst_dir
+    return inst_dirs
 
 
 def _load_instance_mask(path: Path) -> np.ndarray:
@@ -224,12 +229,16 @@ def _prediction_to_mask(pred: dict[str, object], shape: tuple[int, int], score_t
     return inst_mask
 
 
-def _collect_instance_mask_files(cfg: PipelineConfig, run_names: list[str]) -> tuple[dict[str, Path], list[str]]:
-    """Collect model instance_masks directories and common image stems."""
+def _collect_instance_mask_files(
+    cfg: PipelineConfig,
+    run_names: list[str],
+    split: str = "test",
+) -> tuple[dict[str, Path], list[str]]:
+    """Collect model instance_masks directories and common image stems for a given split."""
     model_dirs: dict[str, Path] = {}
     stem_sets: list[set[str]] = []
     for rname in run_names:
-        mdir = cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / rname / "instance_masks"
+        mdir = cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / rname / split / "instance_masks"
         if mdir.exists():
             npy_stems = {p.stem for p in mdir.glob("*.npy")}
             stems = npy_stems or {p.stem for p in mdir.glob("*.png")}
@@ -242,17 +251,38 @@ def _collect_instance_mask_files(cfg: PipelineConfig, run_names: list[str]) -> t
     return model_dirs, common_stems
 
 
-def run_instance_ensembles(cfg: PipelineConfig, run_names: list[str]) -> dict[str, Path]:
-    """Run all enabled instance ensemble strategies configured in config.yaml."""
+def run_instance_ensembles(
+    cfg: PipelineConfig,
+    run_names: list[str],
+    splits: list[str] | None = None,
+) -> dict[str, dict[str, Path]]:
+    """Run all enabled instance ensemble strategies across configured splits.
+
+    Scientific integrity: any strategy exposing `fit()` is fitted EXCLUSIVELY on
+    the `val` split (if available), never on `train` or `test`.
+    """
     ens_cfg = cfg.instance.get("ensembles", {}) or {}
     methods_cfg = ens_cfg.get("methods", {}) or {}
     score_threshold = float(ens_cfg.get("score_threshold", cfg.instance.get("score_threshold", 0.5)))
+    target_splits = list(splits) if splits is not None else cfg.get_inference_splits("instance_ensembles")
 
-    model_dirs, common_stems = _collect_instance_mask_files(cfg, run_names)
-    if len(model_dirs) < 2 or not common_stems:
-        return {}
+    val_model_dirs, val_stems = _collect_instance_mask_files(cfg, run_names, split="val")
+    val_gt_dir = resolve_split_dirs(cfg.dataset_dir, "val")[1]
 
-    output_dirs: dict[str, Path] = {}
+    def _load_split_preds(model_dirs: dict[str, Path], stem: str) -> tuple[list[InstancePrediction], tuple[int, int]]:
+        preds: list[InstancePrediction] = []
+        shape: tuple[int, int] | None = None
+        for rname, mdir in model_dirs.items():
+            mpath = mdir / f"{stem}.npy"
+            if not mpath.exists():
+                mpath = mdir / f"{stem}.png"
+            inst_mask = _load_instance_mask(mpath)
+            shape = (inst_mask.shape[0], inst_mask.shape[1])
+            preds.append(_mask_to_prediction(inst_mask, image_id=stem, model_id=rname))
+        assert shape is not None
+        return preds, shape
+
+    output_dirs: dict[str, dict[str, Path]] = {}
     for method_name, raw_params in methods_cfg.items():
         if isinstance(raw_params, dict):
             if not raw_params.get("enabled", True):
@@ -266,32 +296,49 @@ def run_instance_ensembles(cfg: PipelineConfig, run_names: list[str]) -> dict[st
             params = {}
 
         strategy = build_instance_ensemble(method_name, **params)
-        out_dir = ensure_dir(
-            cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / "ensembles" / method_name / "instance_masks"
-        )
-        for stem in common_stems:
-            preds: list[InstancePrediction] = []
-            shape: tuple[int, int] | None = None
-            for rname, mdir in model_dirs.items():
-                mpath = mdir / f"{stem}.npy"
-                if not mpath.exists():
-                    mpath = mdir / f"{stem}.png"
-                inst_mask = _load_instance_mask(mpath)
-                shape = (inst_mask.shape[0], inst_mask.shape[1])
-                preds.append(_mask_to_prediction(inst_mask, image_id=stem, model_id=rname))
-            fused = strategy.predict(preds)
-            assert shape is not None
-            fused_mask = _prediction_to_mask(fused, shape=shape, score_threshold=score_threshold)
-            np.save(out_dir / f"{stem}.npy", fused_mask)
-            cv2.imwrite(str(out_dir / f"{stem}.png"), fused_mask.astype(np.uint16))
-        output_dirs[method_name] = out_dir
+
+        # Fit strictly on `val` split when the strategy supports fitting
+        if callable(getattr(strategy, "fit", None)) and len(val_model_dirs) >= 2 and val_stems:
+            val_preds_batch: list[list[InstancePrediction]] = []
+            val_targets_batch: list[InstancePrediction] = []
+            for stem in val_stems:
+                gt_path = val_gt_dir / f"{stem}.png"
+                if not gt_path.exists():
+                    continue
+                preds, _ = _load_split_preds(val_model_dirs, stem)
+                gt_mask = _load_instance_mask(gt_path)
+                val_preds_batch.append(preds)
+                val_targets_batch.append(_mask_to_prediction(gt_mask, image_id=stem, model_id="gt"))
+            if val_preds_batch:
+                strategy.fit(val_preds_batch, val_targets_batch)
+
+        method_out: dict[str, Path] = {}
+        for split in target_splits:
+            model_dirs, common_stems = _collect_instance_mask_files(cfg, run_names, split=split)
+            if len(model_dirs) < 2 or not common_stems:
+                continue
+            out_dir = ensure_dir(
+                cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / "ensembles" / method_name / split / "instance_masks"
+            )
+            for stem in common_stems:
+                preds, shape = _load_split_preds(model_dirs, stem)
+                fused = strategy.predict(preds)
+                fused_mask = _prediction_to_mask(fused, shape=shape, score_threshold=score_threshold)
+                np.save(out_dir / f"{stem}.npy", fused_mask)
+                cv2.imwrite(str(out_dir / f"{stem}.png"), fused_mask.astype(np.uint16))
+            method_out[split] = out_dir
+
+        if method_out:
+            output_dirs[method_name] = method_out
 
     return output_dirs
 
 
-def run_instance_contribution(cfg: PipelineConfig, run_names: list[str]) -> Path | None:
+def run_instance_contribution(cfg: PipelineConfig, run_names: list[str], split: str = "test") -> Path | None:
     """Compute per-model instance contribution summary across common test images."""
-    model_dirs, common_stems = _collect_instance_mask_files(cfg, run_names)
+    if split != "test":
+        raise ValueError(f"run_instance_contribution deve usar apenas 'test', recebido: {split!r}")
+    model_dirs, common_stems = _collect_instance_mask_files(cfg, run_names, split=split)
     if len(model_dirs) < 2 or not common_stems:
         return None
 
@@ -327,9 +374,11 @@ def run_instance_contribution(cfg: PipelineConfig, run_names: list[str]) -> Path
     return out_path
 
 
-def run_instance_uncertainty(cfg: PipelineConfig, run_names: list[str]) -> Path | None:
+def run_instance_uncertainty(cfg: PipelineConfig, run_names: list[str], split: str = "test") -> Path | None:
     """Compute inter-model disagreement/uncertainty summary across common test images."""
-    model_dirs, common_stems = _collect_instance_mask_files(cfg, run_names)
+    if split != "test":
+        raise ValueError(f"run_instance_uncertainty deve usar apenas 'test', recebido: {split!r}")
+    model_dirs, common_stems = _collect_instance_mask_files(cfg, run_names, split=split)
     if len(model_dirs) < 2 or not common_stems:
         return None
 

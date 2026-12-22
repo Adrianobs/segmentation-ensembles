@@ -6,12 +6,29 @@
   "required": ["seed", "dataset", "ops", "paths", "training", "semantic", "ensembles", "instance"],
   "properties": {
     "seed": { "type": "integer", "minimum": 0 },
-    "dataset": { "type": "string", "minLength": 1 },
+    "dataset": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 }
+      ]
+    },
     "resolution": { "type": "string" },
     "ops": {
       "type": "array",
       "items": { "type": "string" },
       "minItems": 1
+    },
+    "inference_splits": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["train", "val", "test"] },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": ["val", "test"]
+    },
+    "report_split": {
+      "type": "string",
+      "enum": ["test"],
+      "default": "test"
     },
     "paths": {
       "type": "object",
@@ -42,6 +59,12 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean", "default": true },
+        "inference_splits": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["train", "val", "test"] },
+          "minItems": 1,
+          "uniqueItems": true
+        },
         "models": { "type": "array", "items": { "type": "string" } }
       }
     },
@@ -50,6 +73,12 @@
       "required": ["methods", "groups"],
       "properties": {
         "enabled": { "type": "boolean", "default": true },
+        "inference_splits": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["train", "val", "test"] },
+          "minItems": 1,
+          "uniqueItems": true
+        },
         "methods": { "type": "array", "items": { "type": "string" } },
         "groups": {
           "type": "array",
@@ -68,10 +97,22 @@
         "score_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
         "num_classes": { "type": "integer", "minimum": 2 },
         "backbones": { "type": "array", "items": { "type": "string" } },
+        "inference_splits": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["train", "val", "test"] },
+          "minItems": 1,
+          "uniqueItems": true
+        },
         "ensemble_methods": { "type": "array", "items": { "type": "string" } },
         "ensembles": {
           "type": "object",
           "properties": {
+            "inference_splits": {
+              "type": "array",
+              "items": { "type": "string", "enum": ["train", "val", "test"] },
+              "minItems": 1,
+              "uniqueItems": true
+            },
             "iou_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
             "matching_algorithm": { "type": "string", "enum": ["greedy", "hungarian"] },
             "min_votes": { "type": "integer", "minimum": 1 },
@@ -96,6 +137,19 @@
           "additionalProperties": true
         }
       }
+    },
+    "panoptic": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "inference_splits": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["train", "val", "test"] },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": true
     }
   }
 }

@@ -34,7 +34,7 @@ def _setup_synthetic_instance_outputs(tmp_path: Path) -> tuple[PipelineConfig, l
     )
     run_names = ["maskrcnn__m1", "maskrcnn__m2"]
     for idx, rname in enumerate(run_names):
-        mdir = cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / rname / "instance_masks"
+        mdir = cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / rname / "test" / "instance_masks"
         mdir.mkdir(parents=True, exist_ok=True)
         mask = np.zeros((32, 32), dtype=np.int32)
         cv2.circle(mask, (10, 10), 4, 1, -1)
@@ -50,7 +50,7 @@ def test_run_instance_ensembles_creates_enabled_only(tmp_path: Path) -> None:
     out = run_instance_ensembles(cfg, run_names)
     assert "instance_baseline_mean" in out
     assert "instance_hard_example_reweight" not in out
-    npy_path = out["instance_baseline_mean"] / "img_0.npy"
+    npy_path = out["instance_baseline_mean"]["test"] / "img_0.npy"
     assert npy_path.exists()
     arr = np.load(npy_path)
     assert arr.shape == (32, 32)
