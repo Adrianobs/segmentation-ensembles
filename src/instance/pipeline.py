@@ -23,6 +23,8 @@ from ..shared.io_utils import (
     save_checkpoint,
     set_seed,
 )
+from .ensembles import build_instance_ensemble
+from .ensembles.base import InstancePrediction
 from .models import build_mask_rcnn
 
 def train_instance_model(
@@ -160,3 +162,199 @@ def infer_instance_model(
 
     cleanup_gpu()
     return inst_dir
+
+
+def _load_instance_mask(path: Path) -> np.ndarray:
+    """Load an integer instance mask from .npy or .png."""
+    if path.suffix == ".npy":
+        return np.load(path).astype(np.int32)
+    mask = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    if mask is None:
+        raise FileNotFoundError(f"Could not read instance mask: {path}")
+    return mask.astype(np.int32)
+
+
+def _mask_to_prediction(inst_mask: np.ndarray, image_id: str, model_id: str, default_score: float = 0.8) -> InstancePrediction:
+    """Convert an integer instance mask (0=bg, 1..K=instances) into an InstancePrediction."""
+    boxes: list[list[float]] = []
+    labels: list[int] = []
+    scores: list[float] = []
+    masks: list[np.ndarray] = []
+    clamped_score = float(np.clip(default_score, 0.0, 1.0))
+    for oid in np.unique(inst_mask):
+        if oid <= 0:
+            continue
+        bw = (inst_mask == oid)
+        ys, xs = np.where(bw)
+        if ys.size == 0:
+            continue
+        boxes.append([float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)])
+        labels.append(1)
+        scores.append(clamped_score)
+        masks.append(bw.astype(np.float32))
+    pred = InstancePrediction(
+        image_id=image_id,
+        model_id=model_id,
+        boxes=boxes,
+        labels=labels,
+        scores=scores,
+        masks=masks,
+    )
+    pred.validate()
+    return pred
+
+
+def _prediction_to_mask(pred: dict[str, object], shape: tuple[int, int], score_threshold: float = 0.5) -> np.ndarray:
+    """Convert an ensemble prediction dict back into an int32 instance mask."""
+    h, w = shape
+    inst_mask = np.zeros((h, w), dtype=np.int32)
+    masks = pred.get("masks", []) or []
+    scores = pred.get("scores", []) or []
+    oid = 1
+    for score, mask in zip(scores, masks):
+        if float(score) < score_threshold:
+            continue
+        arr = np.asarray(mask, dtype=np.float32)
+        if arr.ndim == 3:
+            arr = arr[0]
+        bw = arr >= 0.5
+        if bw.any():
+            inst_mask[bw] = oid
+            oid += 1
+    return inst_mask
+
+
+def _collect_instance_mask_files(cfg: PipelineConfig, run_names: list[str]) -> tuple[dict[str, Path], list[str]]:
+    """Collect model instance_masks directories and common image stems."""
+    model_dirs: dict[str, Path] = {}
+    stem_sets: list[set[str]] = []
+    for rname in run_names:
+        mdir = cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / rname / "instance_masks"
+        if mdir.exists():
+            npy_stems = {p.stem for p in mdir.glob("*.npy")}
+            stems = npy_stems or {p.stem for p in mdir.glob("*.png")}
+            if stems:
+                model_dirs[rname] = mdir
+                stem_sets.append(stems)
+    if not stem_sets:
+        return model_dirs, []
+    common_stems = sorted(set.intersection(*stem_sets))
+    return model_dirs, common_stems
+
+
+def run_instance_ensembles(cfg: PipelineConfig, run_names: list[str]) -> dict[str, Path]:
+    """Run all enabled instance ensemble strategies configured in config.yaml."""
+    ens_cfg = cfg.instance.get("ensembles", {}) or {}
+    methods_cfg = ens_cfg.get("methods", {}) or {}
+    score_threshold = float(ens_cfg.get("score_threshold", cfg.instance.get("score_threshold", 0.5)))
+
+    model_dirs, common_stems = _collect_instance_mask_files(cfg, run_names)
+    if len(model_dirs) < 2 or not common_stems:
+        return {}
+
+    output_dirs: dict[str, Path] = {}
+    for method_name, raw_params in methods_cfg.items():
+        if isinstance(raw_params, dict):
+            if not raw_params.get("enabled", True):
+                continue
+            params = {k: v for k, v in raw_params.items() if k != "enabled"}
+        elif isinstance(raw_params, bool):
+            if not raw_params:
+                continue
+            params = {}
+        else:
+            params = {}
+
+        strategy = build_instance_ensemble(method_name, **params)
+        out_dir = ensure_dir(
+            cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / "ensembles" / method_name / "instance_masks"
+        )
+        for stem in common_stems:
+            preds: list[InstancePrediction] = []
+            shape: tuple[int, int] | None = None
+            for rname, mdir in model_dirs.items():
+                mpath = mdir / f"{stem}.npy"
+                if not mpath.exists():
+                    mpath = mdir / f"{stem}.png"
+                inst_mask = _load_instance_mask(mpath)
+                shape = (inst_mask.shape[0], inst_mask.shape[1])
+                preds.append(_mask_to_prediction(inst_mask, image_id=stem, model_id=rname))
+            fused = strategy.predict(preds)
+            assert shape is not None
+            fused_mask = _prediction_to_mask(fused, shape=shape, score_threshold=score_threshold)
+            np.save(out_dir / f"{stem}.npy", fused_mask)
+            cv2.imwrite(str(out_dir / f"{stem}.png"), fused_mask.astype(np.uint16))
+        output_dirs[method_name] = out_dir
+
+    return output_dirs
+
+
+def run_instance_contribution(cfg: PipelineConfig, run_names: list[str]) -> Path | None:
+    """Compute per-model instance contribution summary across common test images."""
+    model_dirs, common_stems = _collect_instance_mask_files(cfg, run_names)
+    if len(model_dirs) < 2 or not common_stems:
+        return None
+
+    totals: dict[str, list[int]] = {m: [] for m in model_dirs}
+    agreements: dict[str, list[float]] = {m: [] for m in model_dirs}
+
+    for stem in common_stems:
+        masks: dict[str, np.ndarray] = {}
+        for rname, mdir in model_dirs.items():
+            mpath = mdir / f"{stem}.npy"
+            if not mpath.exists():
+                mpath = mdir / f"{stem}.png"
+            masks[rname] = _load_instance_mask(mpath)
+        union_fg = np.logical_or.reduce([(m > 0) for m in masks.values()])
+        union_sum = float(union_fg.sum())
+        for rname, m in masks.items():
+            n_inst = int(np.unique(m[m > 0]).size)
+            totals[rname].append(n_inst)
+            fg = m > 0
+            inter = float(np.logical_and(fg, union_fg).sum())
+            agreements[rname].append(inter / union_sum if union_sum > 0 else 1.0)
+
+    rows = [
+        {
+            "model": rname,
+            "mean_instances": float(np.mean(totals[rname])),
+            "agreement_with_union": float(np.mean(agreements[rname])),
+        }
+        for rname in model_dirs
+    ]
+    out_path = cfg.analysis_dir / "instance_contribution.csv"
+    atomic_write_csv(pd.DataFrame(rows), out_path)
+    return out_path
+
+
+def run_instance_uncertainty(cfg: PipelineConfig, run_names: list[str]) -> Path | None:
+    """Compute inter-model disagreement/uncertainty summary across common test images."""
+    model_dirs, common_stems = _collect_instance_mask_files(cfg, run_names)
+    if len(model_dirs) < 2 or not common_stems:
+        return None
+
+    rows: list[dict[str, float | str]] = []
+    for stem in common_stems:
+        fg_masks: list[np.ndarray] = []
+        counts: list[int] = []
+        for rname, mdir in model_dirs.items():
+            mpath = mdir / f"{stem}.npy"
+            if not mpath.exists():
+                mpath = mdir / f"{stem}.png"
+            m = _load_instance_mask(mpath)
+            fg_masks.append((m > 0).astype(np.float32))
+            counts.append(int(np.unique(m[m > 0]).size))
+        stack = np.stack(fg_masks, axis=0)
+        mean_fg = stack.mean(axis=0)
+        disagreement = float(np.mean(4.0 * mean_fg * (1.0 - mean_fg)))
+        rows.append(
+            {
+                "image": stem,
+                "mean_iou_disagreement": disagreement,
+                "instance_count_std": float(np.std(counts)),
+            }
+        )
+
+    out_path = cfg.analysis_dir / "instance_uncertainty.csv"
+    atomic_write_csv(pd.DataFrame(rows), out_path)
+    return out_path

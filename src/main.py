@@ -10,7 +10,13 @@ import cv2
 import numpy as np
 
 from .config import PipelineConfig, load_config
-from .instance.pipeline import infer_instance_model, train_instance_model
+from .instance.pipeline import (
+    infer_instance_model,
+    run_instance_contribution,
+    run_instance_ensembles,
+    run_instance_uncertainty,
+    train_instance_model,
+)
 from .reporting.html_report import generate_html_reports
 from .semantic.pipeline import (
     infer_semantic_model,
@@ -127,29 +133,71 @@ def run_pipeline(
         if models_filter:
             backbones = [b for b in backbones if b in models_filter] or backbones
 
+        inst_run_names: list[str] = []
         for bb in backbones:
             rname = f"maskrcnn__{bb}"
-            if "train" in ops or "continue_train" in ops:
+            inst_run_names.append(rname)
+            if "train" in ops or "continue_train" in ops or "continue_training" in ops:
                 train_instance_model(
                     cfg, bb,
-                    continue_train=("continue_train" in ops),
+                    continue_train=("continue_train" in ops or "continue_training" in ops),
                     dry_run=dry_run,
                 )
             if "inference" in ops:
                 infer_instance_model(cfg, bb, dry_run=dry_run)
 
-        if "evaluate" in ops:
+        if "ensembles" in ops:
+            if len(inst_run_names) >= 2:
+                print(f"[INSTANCE ENSEMBLES] Combinando {len(inst_run_names)} modelos: {inst_run_names}", flush=True)
+                run_instance_ensembles(cfg, inst_run_names)
+            else:
+                print(
+                    f"[INSTANCE ENSEMBLES] Ignorado (necessário >= 2 modelos, encontrados {len(inst_run_names)})",
+                    flush=True,
+                )
+
+        if "contribution" in ops:
+            if len(inst_run_names) >= 2:
+                print(f"[INSTANCE CONTRIBUTION] Calculando contribuição de {len(inst_run_names)} modelos", flush=True)
+                run_instance_contribution(cfg, inst_run_names)
+
+        if "uncertainty" in ops:
+            if len(inst_run_names) >= 2:
+                print(f"[INSTANCE UNCERTAINTY] Calculando incerteza de {len(inst_run_names)} modelos", flush=True)
+                run_instance_uncertainty(cfg, inst_run_names)
+
+        if "evaluate" in ops or "evaluate_models" in ops:
             _, gt_dir = resolve_split_dirs(cfg.dataset_dir, "test")
             if gt_dir.exists():
                 inst_pred_dirs = {
-                    f"maskrcnn__{bb}": cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / f"maskrcnn__{bb}" / "instance_masks"
-                    for bb in backbones
-                    if (cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / f"maskrcnn__{bb}" / "instance_masks").exists()
+                    rname: cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / rname / "instance_masks"
+                    for rname in inst_run_names
+                    if (cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / rname / "instance_masks").exists()
                 }
                 if inst_pred_dirs:
                     print(f"[EVALUATE INSTANCE] Avaliando {len(inst_pred_dirs)} modelos em {gt_dir}", flush=True)
                     p_sum, _ = evaluate_instance_predictions(gt_dir, inst_pred_dirs, cfg.analysis_dir)
                     print(f"[EVALUATE INSTANCE DONE] Salvo em {p_sum}", flush=True)
+
+        if "evaluate" in ops or "evaluate_ensembles" in ops:
+            _, gt_dir = resolve_split_dirs(cfg.dataset_dir, "test")
+            if gt_dir.exists():
+                ens_root = cfg.instance_outputs_dir / cfg.dataset / cfg.resolution / "ensembles"
+                if ens_root.exists():
+                    inst_ens_dirs = {
+                        p.name: p / "instance_masks"
+                        for p in sorted(ens_root.iterdir())
+                        if p.is_dir() and (p / "instance_masks").exists()
+                    }
+                    if inst_ens_dirs:
+                        print(
+                            f"[EVALUATE INSTANCE ENSEMBLES] Avaliando {len(inst_ens_dirs)} ensembles em {gt_dir}",
+                            flush=True,
+                        )
+                        p_ens, _ = evaluate_instance_predictions(
+                            gt_dir, inst_ens_dirs, cfg.analysis_dir, prefix="instance_ensembles"
+                        )
+                        print(f"[EVALUATE INSTANCE ENSEMBLES DONE] Salvo em {p_ens}", flush=True)
 
     if "report" in ops:
         print(f"[REPORT] Gerando relatórios HTML somente-leitura em {cfg.analysis_dir}", flush=True)
@@ -171,7 +219,7 @@ def main() -> None:
         cfg.dataset = args.dataset
 
     raw_ops = [o.strip() for o in args.ops.split(",") if o.strip()] if args.ops else list(cfg.ops)
-    op_aliases = {"infer": "inference", "eval": "evaluate"}
+    op_aliases = {"infer": "inference", "eval": "evaluate", "continue_training": "continue_train"}
     ops = [op_aliases.get(o, o) for o in raw_ops]
     models_filter = [m.strip() for m in args.models.split(",") if m.strip()] if args.models else None
 
