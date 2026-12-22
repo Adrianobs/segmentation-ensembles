@@ -24,12 +24,22 @@ def register_instance_ensemble(
     return _decorator
 
 
+def unregister_instance_ensemble(name: str) -> bool:
+    """Remove a strategy from the registry. Returns True if it existed."""
+    return _REGISTRY.pop(name, None) is not None
+
+
 def get_instance_ensemble(name: str, **init_kwargs: object) -> InstanceEnsembleStrategy:
     """Instantiate a registered instance ensemble strategy by name."""
     if name not in _REGISTRY:
         available = ", ".join(sorted(_REGISTRY)) or "<none>"
         raise ValueError(f"Unknown instance ensemble method: '{name}'. Available: {available}")
     return _REGISTRY[name](**init_kwargs)
+
+
+def build_instance_ensemble(name: str, **params: object) -> InstanceEnsembleStrategy:
+    """Factory alias oriented by config.yaml to build an instance ensemble strategy."""
+    return get_instance_ensemble(name, **params)
 
 
 def list_instance_ensembles() -> list[str]:

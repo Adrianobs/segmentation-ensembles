@@ -3,7 +3,7 @@
 # Se --dataset, --ops ou --models nao forem passados na CLI, estes valores serao usados.
 # ==============================================================================
 
-seed: 42
+seed: 1
 dataset: "leucoplasia"
 resolution: "512x512"
 
@@ -87,15 +87,36 @@ ensembles:
     - ["Unet__tu-maxvit_tiny_tf_512", "Unet__torchvision_swin_t", "Unet__tu-resnest50d", "Unet__se_resnet50"]
 
 instance:
-  epochs: 1
+  epochs: 50
   batch_size: 2
-  lr: 0.0003
+  lr: 0.0001
   score_threshold: 0.5
   num_classes: 2 # fundo + nucleo
   backbones:
     - "mobilenetv3_large_100"
-    #- "efficientnet_b0"
-    #- "resnet18"
-    #- "efficientformerv2_s0"
-    #- "swiftformer_xs"
-    #- "resnet50"
+    - "efficientnet_b0"
+    - "resnet18"
+    - "efficientformerv2_s0"
+    - "swiftformer_xs"
+    - "resnet50"
+  ensembles:
+    iou_threshold: 0.5
+    matching_algorithm: "hungarian" # "greedy" ou "hungarian"
+    min_votes: 1
+    boundary_width: 3
+    reweight_alpha: 2.0
+    score_threshold: 0.5
+    methods:
+      instance_baseline_mean:
+        enabled: true
+      instance_softmax_gate:
+        enabled: true
+      instance_boundary_aware_fusion:
+        enabled: true
+        boundary_width: 3
+      instance_meta_boosting_scorer:
+        enabled: true
+        score_threshold: 0.5
+      instance_hard_example_reweight:
+        enabled: false
+        reweight_alpha: 2.0

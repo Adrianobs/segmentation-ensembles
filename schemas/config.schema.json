@@ -68,7 +68,33 @@
         "score_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
         "num_classes": { "type": "integer", "minimum": 2 },
         "backbones": { "type": "array", "items": { "type": "string" } },
-        "ensemble_methods": { "type": "array", "items": { "type": "string" } }
+        "ensemble_methods": { "type": "array", "items": { "type": "string" } },
+        "ensembles": {
+          "type": "object",
+          "properties": {
+            "iou_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+            "matching_algorithm": { "type": "string", "enum": ["greedy", "hungarian"] },
+            "min_votes": { "type": "integer", "minimum": 1 },
+            "boundary_width": { "type": "integer", "minimum": 1 },
+            "reweight_alpha": { "type": "number" },
+            "score_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+            "methods": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": ["enabled"],
+                "properties": {
+                  "enabled": { "type": "boolean" },
+                  "boundary_width": { "type": "integer", "minimum": 1 },
+                  "score_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "reweight_alpha": { "type": "number" }
+                },
+                "additionalProperties": true
+              }
+            }
+          },
+          "additionalProperties": true
+        }
       }
     }
   }

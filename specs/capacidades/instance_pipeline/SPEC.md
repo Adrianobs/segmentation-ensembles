@@ -3,7 +3,24 @@
 ## Escopo
 - `src/instance/models.py`: modelos de segmentação de instância (Mask R-CNN com backbones leves).
 - `src/instance/pipeline.py`: treino e inferência de instâncias.
-- `src/instance/ensembles/`: `base.py` (`InstanceEnsembleStrategy`, `InstancePrediction`), `registry.py` e `noop.py`.
+- `src/instance/ensembles/`:
+  - `base.py`: `InstanceEnsembleStrategy` (`fit`, `predict`, `fuse`) e `InstancePrediction` (validação e `to_dict()`).
+  - `registry.py`: `@register_instance_ensemble`, `unregister_instance_ensemble`, `get_instance_ensemble`, `build_instance_ensemble` e `list_instance_ensembles`.
+  - `matching.py`: `box_iou`, `mask_iou`, `pairwise_iou_matrix`, `match_instances` (guloso e Húngaro com fallback), `normalize_model_preds` e `cluster_predictions`.
+  - `features.py`: `compute_boundary_band`, `mask_entropy`, `extract_cluster_features` e `features_to_vector`.
+  - `noop.py`: estratégia stub padrão (`noop`).
+  - `bagging/`:
+    - `baseline_mean.py` (`instance_baseline_mean`)
+    - `softmax_gate.py` (`instance_softmax_gate`)
+    - `boundary_aware.py` (`instance_boundary_aware_fusion`)
+  - `boosting/`:
+    - `meta_boosting_scorer.py` (`instance_meta_boosting_scorer`)
+    - `hard_example_reweight.py` (`instance_hard_example_reweight`)
+
+## Como Adicionar ou Remover uma Estratégia (3 Passos)
+1. **Criar (ou apagar) o arquivo** em `src/instance/ensembles/bagging/` ou `src/instance/ensembles/boosting/` herdando de `InstanceEnsembleStrategy`.
+2. **Registrar (ou remover) o decorator** `@register_instance_ensemble("nome_da_estrategia")` e sua importação no `__init__.py` do subpacote.
+3. **Ligar/desligar a flag** correspondente em `instance.ensembles.methods` no `config.yaml` (sem alterar os demais plugins).
 
 ## Regras
 - Toda predição de instância segue `schemas/instance_prediction.schema.json`.
